@@ -100,13 +100,6 @@ function saveState() {
     localStorage.setItem("autorefind_prototype_example", prototypeExampleInput.value);
     localStorage.setItem("autorefind_prototype_template", prototypeTemplateInput.value);
     localStorage.setItem("autorefind_preset_key", presetSelector.value);
-    
-    // Sync to backend history on disk
-    fetch("/api/history", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ citations: citationsResults })
-    }).catch(err => console.warn("Failed to sync history to disk:", err));
   } catch (e) {
     console.warn("Failed to save state to localStorage", e);
   }
@@ -134,7 +127,7 @@ async function loadSavedState() {
     const savedTemplate = localStorage.getItem("autorefind_prototype_template");
     if (savedTemplate) prototypeTemplateInput.value = savedTemplate;
 
-    // 2. Restore citations (First from localStorage, fallback to backend /api/history)
+    // 2. Restore citations strictly from this user's own browser localStorage
     const localCitationsStr = localStorage.getItem("autorefind_citations_results");
     if (localCitationsStr) {
       try {
@@ -142,20 +135,9 @@ async function loadSavedState() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           citationsResults = parsed;
           renderResults(false); // don't re-save while loading
-          return;
         }
       } catch (err) {
         console.warn("Corrupted local citations", err);
-      }
-    }
-
-    // Fallback: Fetch from backend history
-    const res = await fetch("/api/history");
-    if (res.ok) {
-      const data = await res.json();
-      if (data.history && Array.isArray(data.history) && data.history.length > 0) {
-        citationsResults = data.history;
-        renderResults(false);
       }
     }
   } catch (e) {
@@ -217,7 +199,7 @@ function setupEventListeners() {
     currentMode = "example";
     modeExampleBtn.className = "px-4 py-2 rounded-lg bg-white shadow-sm text-slate-800 font-semibold transition flex items-center space-x-2";
     modeTemplateBtn.className = "px-4 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center space-x-2";
-    exampleModeContainer.classList.remove("hidden");
+    exampleModeContainer.classList.add("hidden");
     templateModeContainer.classList.add("hidden");
   });
 
@@ -730,11 +712,17 @@ function renderResults(shouldSave = true) {
 
       <!-- In-text Citation & Quick metadata -->
       <div class="flex flex-wrap items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-50 gap-2">
-        <div class="flex items-center space-x-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span class="text-slate-400 font-medium">การอ้างอิงในเนื้อหา:</span>
           <span class="px-2 py-0.5 rounded bg-slate-100 font-mono text-slate-800 font-medium select-all">
             ${escapeHtml(item.in_text_citation || 'ไม่มี')}
           </span>
+          ${item.in_text_citation ? `
+            <button class="btn-copy-intext inline-flex items-center space-x-1 px-2 py-0.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-600 text-[11px] transition" data-index="${idx}" title="คัดลอกการอ้างอิงในเนื้อหา">
+              <i data-lucide="copy" class="w-3 h-3"></i>
+              <span>คัดลอก</span>
+            </button>
+          ` : ""}
         </div>
         <div class="text-[11px] text-slate-400 truncate max-w-md">
           ผู้แต่ง: ${escapeHtml(authorsStr)} | ปี: ${escapeHtml(meta.year || '-')}
@@ -763,6 +751,21 @@ function renderResults(shouldSave = true) {
       initIcons();
       setTimeout(() => {
         btn.innerHTML = `<i data-lucide="copy" class="w-3.5 h-3.5"></i><span>คัดลอก</span>`;
+        initIcons();
+      }, 1500);
+    });
+  });
+
+  document.querySelectorAll(".btn-copy-intext").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.dataset.index);
+      const item = citationsResults[idx];
+      if (!item || !item.in_text_citation) return;
+      navigator.clipboard.writeText(item.in_text_citation);
+      btn.innerHTML = `<i data-lucide="check" class="w-3 h-3 text-emerald-600"></i><span class="text-emerald-600 font-medium">คัดลอกแล้ว</span>`;
+      initIcons();
+      setTimeout(() => {
+        btn.innerHTML = `<i data-lucide="copy" class="w-3 h-3"></i><span>คัดลอก</span>`;
         initIcons();
       }, 1500);
     });
