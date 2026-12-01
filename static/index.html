@@ -234,6 +234,10 @@
 
         <!-- Export Buttons Group -->
         <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-check-completeness" class="px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center space-x-1.5 transition" title="ตรวจสอบข้อมูลที่ขาดหายหรือยังไม่ครบถ้วนในรายการอ้างอิงทั้งหมด">
+            <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+            <span>ตรวจสอบความครบถ้วน</span>
+          </button>
           <button id="btn-sort-ku" class="px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center space-x-1.5 transition" title="เรียงภาษาไทย (ก-ฮ) ก่อน แล้วตามด้วยภาษาอังกฤษ (A-Z)">
             <i data-lucide="arrow-down-a-z" class="w-3.5 h-3.5"></i>
             <span>จัดเรียง ก-ฮ / A-Z</span>
@@ -259,6 +263,21 @@
           </button>
         </div>
       </div>
+
+      <!-- Search Bar & Filter Info -->
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input type="text" id="results-search-input" class="w-full pl-10 pr-9 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:ring-2 focus:ring-brand-500 focus:border-brand-400 focus:outline-none transition" placeholder="ค้นหาในรายการอ้างอิงที่สำเร็จ (ชื่อเรื่อง, ผู้แต่ง, ปี, วารสาร, ชื่อไฟล์)...">
+          <button id="btn-clear-search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded" title="ล้างคำค้นหา">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <span id="search-match-info" class="hidden text-xs font-medium text-slate-500 whitespace-nowrap"></span>
+      </div>
+
+      <!-- Completeness Check Summary Banner (Hidden until checked) -->
+      <div id="completeness-summary" class="hidden rounded-xl border p-4 text-sm"></div>
 
       <!-- Reference List Cards -->
       <div id="citations-list" class="space-y-4"></div>

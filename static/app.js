@@ -5,6 +5,9 @@ let currentMode = "example"; // "example" or "template"
 let stagedFiles = [];
 let citationsResults = []; // List of result objects
 let latestAddedIds = JSON.parse(localStorage.getItem("autorefind_latest_ids") || "[]");
+let searchQuery = "";
+let completenessCheckActive = false;
+let onlyIncompleteFilter = false;
 let currentEditIndex = -1;
 
 // DOM Elements
@@ -51,6 +54,11 @@ const btnExportDocx = document.getElementById("btn-export-docx");
 const btnExportTxt = document.getElementById("btn-export-txt");
 const btnExportBibtex = document.getElementById("btn-export-bibtex");
 const btnClearResults = document.getElementById("btn-clear-results");
+const btnCheckCompleteness = document.getElementById("btn-check-completeness");
+const resultsSearchInput = document.getElementById("results-search-input");
+const btnClearSearch = document.getElementById("btn-clear-search");
+const searchMatchInfo = document.getElementById("search-match-info");
+const completenessSummary = document.getElementById("completeness-summary");
 
 // API Key Modal Elements
 const btnApiKey = document.getElementById("btn-api-key");
@@ -296,8 +304,41 @@ function setupEventListeners() {
     if (!confirm("คุณแน่ใจหรือไม่ว่าต้องการล้างรายการอ้างอิงทั้งหมด?")) return;
     citationsResults = [];
     latestAddedIds = [];
+    searchQuery = "";
+    if (resultsSearchInput) resultsSearchInput.value = "";
+    completenessCheckActive = false;
+    onlyIncompleteFilter = false;
     renderResults();
   });
+
+  // Search in results
+  if (resultsSearchInput) {
+    resultsSearchInput.addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim();
+      if (btnClearSearch) {
+        btnClearSearch.classList.toggle("hidden", !searchQuery);
+      }
+      renderResults(false);
+    });
+  }
+  if (btnClearSearch) {
+    btnClearSearch.addEventListener("click", () => {
+      searchQuery = "";
+      if (resultsSearchInput) resultsSearchInput.value = "";
+      btnClearSearch.classList.add("hidden");
+      renderResults(false);
+    });
+  }
+
+  // Completeness Check button
+  if (btnCheckCompleteness) {
+    btnCheckCompleteness.addEventListener("click", () => {
+      if (citationsResults.length === 0) return;
+      completenessCheckActive = !completenessCheckActive;
+      if (!completenessCheckActive) onlyIncompleteFilter = false;
+      renderResults(false);
+    });
+  }
 
   // API Key modal
   btnApiKey.addEventListener("click", () => {
@@ -576,6 +617,90 @@ function sortCitationsKU() {
   renderResults();
 }
 
+function evaluateCitationCompleteness(item) {
+  const meta = item.metadata || {};
+  const itemType = meta.item_type || (item.source_type === "url" ? "website" : "journal_article");
+  const missing = [];
+
+  const authors = Array.isArray(meta.authors) ? meta.authors.filter(a => a && a.trim()) : (meta.authors ? [String(meta.authors).trim()] : []);
+  if (authors.length === 0 || authors.some(a => /^(anonymous|นิรนาม|unknown)$/i.test(a))) {
+    missing.push("ชื่อผู้แต่ง");
+  }
+
+  const title = String(meta.title || "").trim();
+  if (!title || /^(ไม่ระบุชื่อเรื่อง|untitled)$/i.test(title) || /\.indd$/i.test(title)) {
+    missing.push("ชื่อเรื่อง");
+  }
+
+  const year = String(meta.year || "").trim();
+  if (!year || /^(n\.d\.|ม\.ป\.ป\.|-)$/i.test(year)) {
+    missing.push("ปีที่พิมพ์");
+  }
+
+  if (!item.in_text_citation || !String(item.in_text_citation).trim()) {
+    missing.push("การอ้างอิงในเนื้อหา");
+  }
+
+  const source = String(meta.source || meta.publisher || meta.site_name || "").trim();
+  if (itemType === "journal_article") {
+    if (!source) missing.push("ชื่อวารสาร");
+    if (!String(meta.volume || "").trim()) missing.push("ปีที่/เล่ม (Volume)");
+    if (!String(meta.issue || "").trim()) missing.push("ฉบับที่ (Issue)");
+    const pages = String(meta.pages || "").trim();
+    if (!pages) {
+      missing.push("เลขหน้า");
+    } else if (!/[-–—]/.test(pages)) {
+      missing.push("ช่วงเลขหน้า (หน้าแรก-หน้าสุดท้าย)");
+    }
+  } else if (itemType === "book") {
+    if (!source) missing.push("สำนักพิมพ์");
+  } else if (itemType === "thesis") {
+    if (!source && !meta.university) missing.push("สถาบัน/มหาวิทยาลัย");
+  } else if (itemType === "website") {
+    if (!String(meta.url || "").trim() && !String(item.source || "").startsWith("http")) {
+      missing.push("URL เว็บไซต์");
+    }
+  } else if (itemType === "conference") {
+    if (!source) missing.push("ชื่องานประชุม");
+    if (!String(meta.pages || "").trim()) missing.push("เลขหน้า");
+  } else if (itemType === "report") {
+    if (!source) missing.push("หน่วยงาน/ผู้จัดพิมพ์");
+  } else if (itemType === "newspaper") {
+    if (!source) missing.push("ชื่อหนังสือพิมพ์/นิตยสาร");
+    if (!String(meta.pages || "").trim()) missing.push("เลขหน้า");
+  }
+
+  const formatted = String(item.formatted_citation || "");
+  if (/[\uE000-\uF8FF\uFFFD□]|\*{4}/.test(formatted)) {
+    missing.push("พบอักขระผิดปกติ/ไม่สมบูรณ์");
+  }
+
+  return {
+    isComplete: missing.length === 0,
+    missing
+  };
+}
+
+function matchesSearchQuery(item, q) {
+  if (!q) return true;
+  const needle = q.toLowerCase();
+  const meta = item.metadata || {};
+  const authors = Array.isArray(meta.authors) ? meta.authors.join(" ") : (meta.authors || "");
+  const haystack = [
+    item.formatted_citation || "",
+    item.in_text_citation || "",
+    item.source || "",
+    meta.title || "",
+    authors,
+    meta.year || "",
+    meta.source || "",
+    meta.item_type || "",
+    meta.doi || "",
+    meta.url || ""
+  ].join(" ").toLowerCase();
+  return haystack.includes(needle);
+}
+
 function renderResults(shouldSave = true) {
   if (shouldSave) {
     saveState();
@@ -590,6 +715,69 @@ function renderResults(shouldSave = true) {
   resultsCount.textContent = citationsResults.length;
   citationsList.innerHTML = "";
 
+  // Update completeness summary banner if active
+  let incompleteCount = 0;
+  let completeCount = 0;
+  const completenessMap = citationsResults.map(it => {
+    const res = evaluateCitationCompleteness(it);
+    if (res.isComplete) completeCount++;
+    else incompleteCount++;
+    return res;
+  });
+
+  if (btnCheckCompleteness) {
+    btnCheckCompleteness.className = completenessCheckActive
+      ? "px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition"
+      : "px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center space-x-1.5 transition";
+  }
+
+  if (completenessSummary) {
+    if (completenessCheckActive) {
+      completenessSummary.classList.remove("hidden");
+      if (incompleteCount === 0) {
+        completenessSummary.className = "rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm flex flex-wrap items-center justify-between gap-2 text-emerald-900";
+        completenessSummary.innerHTML = `
+          <div class="flex items-center space-x-2">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 flex-shrink-0"></i>
+            <span><strong>ตรวจสอบแล้ว:</strong> รายการอ้างอิงทั้งหมด <strong>${citationsResults.length}</strong> รายการ มีข้อมูลครบถ้วนสมบูรณ์!</span>
+          </div>
+          <button id="btn-close-completeness" class="text-xs px-2.5 py-1 rounded-lg border border-emerald-300 hover:bg-emerald-100 font-medium transition">ปิด</button>
+        `;
+      } else {
+        completenessSummary.className = "rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-sm flex flex-wrap items-center justify-between gap-3 text-amber-900";
+        completenessSummary.innerHTML = `
+          <div class="flex items-center space-x-2">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 flex-shrink-0"></i>
+            <span><strong>ผลการตรวจสอบ (${citationsResults.length} รายการ):</strong> ครบถ้วน <strong class="text-emerald-700">${completeCount}</strong> รายการ • ข้อมูลยังไม่ครบ <strong class="text-rose-600">${incompleteCount}</strong> รายการ</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button id="btn-toggle-incomplete-only" class="text-xs px-2.5 py-1 rounded-lg border ${onlyIncompleteFilter ? 'bg-amber-600 text-white border-amber-700' : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'} font-medium transition">
+              ${onlyIncompleteFilter ? 'แสดงทั้งหมด' : `ดูเฉพาะที่ยังไม่ครบ (${incompleteCount})`}
+            </button>
+            <button id="btn-close-completeness" class="text-xs px-2.5 py-1 rounded-lg border border-amber-300 hover:bg-amber-100 font-medium transition">ปิด</button>
+          </div>
+        `;
+      }
+      const btnCloseComp = document.getElementById("btn-close-completeness");
+      if (btnCloseComp) {
+        btnCloseComp.addEventListener("click", () => {
+          completenessCheckActive = false;
+          onlyIncompleteFilter = false;
+          renderResults(false);
+        });
+      }
+      const btnToggleIncomplete = document.getElementById("btn-toggle-incomplete-only");
+      if (btnToggleIncomplete) {
+        btnToggleIncomplete.addEventListener("click", () => {
+          onlyIncompleteFilter = !onlyIncompleteFilter;
+          renderResults(false);
+        });
+      }
+    } else {
+      completenessSummary.classList.add("hidden");
+    }
+  }
+
   // Determine newest created_at fallback if latestAddedIds has no matches
   const hasBatchMatch = citationsResults.some(it => it.id && latestAddedIds.includes(it.id));
   let maxCreatedAt = "";
@@ -599,7 +787,45 @@ function renderResults(shouldSave = true) {
     });
   }
 
-  citationsResults.forEach((item, idx) => {
+  const filteredEntries = [];
+  citationsResults.forEach((item, origIdx) => {
+    if (!matchesSearchQuery(item, searchQuery)) return;
+    if (completenessCheckActive && onlyIncompleteFilter && completenessMap[origIdx].isComplete) return;
+    filteredEntries.push({ item, origIdx, comp: completenessMap[origIdx] });
+  });
+
+  if (searchMatchInfo) {
+    if (searchQuery) {
+      searchMatchInfo.classList.remove("hidden");
+      searchMatchInfo.textContent = `พบ ${filteredEntries.length} จาก ${citationsResults.length} รายการ`;
+    } else {
+      searchMatchInfo.classList.add("hidden");
+    }
+  }
+
+  if (filteredEntries.length === 0) {
+    citationsList.innerHTML = `
+      <div class="text-center py-10 px-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
+        <i data-lucide="search-x" class="w-8 h-8 text-slate-300 mx-auto"></i>
+        <p class="text-sm font-medium text-slate-600">ไม่พบรายการอ้างอิงที่ตรงกับ "${escapeHtml(searchQuery)}"</p>
+        <button id="btn-empty-clear-search" class="text-xs px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-brand-600 font-medium transition">ล้างคำค้นหา</button>
+      </div>
+    `;
+    const btnEmptyClear = document.getElementById("btn-empty-clear-search");
+    if (btnEmptyClear) {
+      btnEmptyClear.addEventListener("click", () => {
+        searchQuery = "";
+        if (resultsSearchInput) resultsSearchInput.value = "";
+        if (btnClearSearch) btnClearSearch.classList.add("hidden");
+        renderResults(false);
+      });
+    }
+    initIcons();
+    return;
+  }
+
+  filteredEntries.forEach(({ item, origIdx, comp }) => {
+    const idx = origIdx;
     const isLatest = hasBatchMatch
       ? Boolean(item.id && latestAddedIds.includes(item.id))
       : (maxCreatedAt ? item.created_at === maxCreatedAt : idx === citationsResults.length - 1);
@@ -728,6 +954,23 @@ function renderResults(shouldSave = true) {
           ผู้แต่ง: ${escapeHtml(authorsStr)} | ปี: ${escapeHtml(meta.year || '-')}
         </div>
       </div>
+
+      ${completenessCheckActive ? (
+        comp.isComplete ? `
+          <div class="flex items-center space-x-1.5 text-xs text-emerald-700 bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-1.5">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 flex-shrink-0"></i>
+            <span class="font-medium">ข้อมูลครบถ้วนตามรูปแบบ</span>
+          </div>
+        ` : `
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 bg-amber-50/80 border border-amber-200 rounded-lg px-3 py-2">
+            <div class="flex items-center space-x-1.5">
+              <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-amber-600 flex-shrink-0"></i>
+              <span><strong>ข้อมูลยังไม่ครบ:</strong> ขาด ${escapeHtml(comp.missing.join(", "))}</span>
+            </div>
+            <button class="btn-fix-incomplete px-2 py-0.5 rounded bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-semibold transition" data-index="${idx}">แก้ไขเพื่อเติมข้อมูล</button>
+          </div>
+        `
+      ) : ""}
     `;
 
     citationsList.appendChild(card);
@@ -771,7 +1014,7 @@ function renderResults(shouldSave = true) {
     });
   });
 
-  document.querySelectorAll(".btn-edit-single").forEach((btn) => {
+  document.querySelectorAll(".btn-edit-single, .btn-fix-incomplete").forEach((btn) => {
     btn.addEventListener("click", () => {
       openEditModal(parseInt(btn.dataset.index));
     });
