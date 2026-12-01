@@ -151,14 +151,14 @@ Output JSON:
 
 @app.get("/api/history")
 def get_history():
-    return {"history": load_history_from_disk()}
+    # Per-user history is stored in each user's browser localStorage to prevent cross-user leakage
+    return {"history": []}
 
 class SaveHistoryRequest(BaseModel):
     citations: List[Dict[str, Any]]
 
 @app.post("/api/history")
 def save_history(data: SaveHistoryRequest):
-    save_history_to_disk(data.citations)
     return {"status": "success", "count": len(data.citations)}
 
 class TestKeyRequest(BaseModel):
@@ -221,10 +221,6 @@ async def process_url(data: UrlExtractRequest):
                 "bibtex": gemini_res.get("bibtex", ""),
                 "ai_powered": True
             }
-            # Append to disk history
-            history = load_history_from_disk()
-            history.append(res_item)
-            save_history_to_disk(history)
             return res_item
         except Exception as e:
             print(f"[Warning] Gemini call failed: {e}")
@@ -260,9 +256,6 @@ async def process_url(data: UrlExtractRequest):
         "ai_powered": False,
         "warning": "ประมวลผลด้วย Heuristic Local"
     }
-    history = load_history_from_disk()
-    history.append(res_item)
-    save_history_to_disk(history)
     return res_item
 
 @app.post("/api/extract/file")
@@ -317,9 +310,6 @@ async def process_file(
                 "bibtex": gemini_res.get("bibtex", ""),
                 "ai_powered": True
             }
-            history = load_history_from_disk()
-            history.append(res_item)
-            save_history_to_disk(history)
             return res_item
         except Exception as e:
             print(f"[Warning] Gemini call failed: {e}. Falling back to heuristic.")
@@ -372,9 +362,6 @@ async def process_file(
         "ai_powered": False,
         "warning": "ประมวลผลด้วย Heuristic Local"
     }
-    history = load_history_from_disk()
-    history.append(res_item)
-    save_history_to_disk(history)
     return res_item
 
 class ReformatRequest(BaseModel):
