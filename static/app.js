@@ -59,6 +59,7 @@ const resultsSearchInput = document.getElementById("results-search-input");
 const btnClearSearch = document.getElementById("btn-clear-search");
 const searchMatchInfo = document.getElementById("search-match-info");
 const completenessSummary = document.getElementById("completeness-summary");
+const userCheckedBadge = document.getElementById("user-checked-badge");
 
 // API Key Modal Elements
 const btnApiKey = document.getElementById("btn-api-key");
@@ -715,6 +716,15 @@ function renderResults(shouldSave = true) {
   resultsCount.textContent = citationsResults.length;
   citationsList.innerHTML = "";
 
+  const userCheckedCount = citationsResults.filter(it => Boolean(it.user_checked)).length;
+  if (userCheckedBadge) {
+    userCheckedBadge.classList.remove("hidden");
+    userCheckedBadge.textContent = `✓ ตรวจแล้ว ${userCheckedCount}/${citationsResults.length}`;
+    userCheckedBadge.className = userCheckedCount === citationsResults.length
+      ? "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-600 text-white border border-emerald-600 shadow-sm"
+      : "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+  }
+
   // Update completeness summary banner if active
   let incompleteCount = 0;
   let completeCount = 0;
@@ -857,13 +867,20 @@ function renderResults(shouldSave = true) {
     const viewSourceUrl = item.file_url || (item.source_type === "url" ? item.source : "");
     const sourceDisplay = item.source ? escapeHtml(item.source) : "";
 
+    const isUserChecked = Boolean(item.user_checked);
     const card = document.createElement("div");
     card.className = isLatest
       ? "p-5 rounded-2xl border-2 border-emerald-400 ring-2 ring-emerald-100 bg-emerald-50/15 shadow-sm hover:shadow-md transition space-y-3"
-      : "p-5 rounded-2xl border border-slate-200 bg-white shadow-sm hover:shadow-md transition space-y-3";
+      : (isUserChecked
+        ? "p-5 rounded-2xl border border-emerald-300 bg-emerald-50/10 shadow-sm hover:shadow-md transition space-y-3"
+        : "p-5 rounded-2xl border border-slate-200 bg-white shadow-sm hover:shadow-md transition space-y-3");
     card.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn-toggle-check inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${isUserChecked ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm hover:bg-emerald-700' : 'bg-white text-slate-600 border-slate-300 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700'}" data-index="${idx}" title="${isUserChecked ? 'ตรวจสอบครบถ้วนแล้ว (คลิกเพื่อยกเลิก)' : 'คลิกเพื่อติ๊กถูกว่าตรวจสอบอ้างอิงนี้แล้ว'}">
+            <i data-lucide="${isUserChecked ? 'check-square' : 'square'}" class="w-3.5 h-3.5"></i>
+            <span>${isUserChecked ? 'ตรวจแล้ว' : 'ติ๊กตรวจ'}</span>
+          </button>
           ${isLatest ? `
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-sm flex items-center space-x-1">
               <i data-lucide="sparkles" class="w-3 h-3"></i>
@@ -977,6 +994,16 @@ function renderResults(shouldSave = true) {
   });
 
   // Attach card event listeners
+  document.querySelectorAll(".btn-toggle-check").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.dataset.index);
+      if (idx >= 0 && idx < citationsResults.length) {
+        citationsResults[idx].user_checked = !citationsResults[idx].user_checked;
+        renderResults();
+      }
+    });
+  });
+
   document.querySelectorAll(".type-change-select").forEach((sel) => {
     sel.addEventListener("change", (e) => {
       const idx = parseInt(sel.dataset.index);
