@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full bg-slate-50">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoRef - ระบบสร้างรายการอ้างอิงอัตโนมัติจากไฟล์และเว็บไซต์</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="min-h-full flex flex-col text-slate-800 antialiased selection:bg-brand-500 selection:text-white">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+          <i data-lucide="book-marked" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="text-xl font-bold font-display text-slate-900 tracking-tight">AutoRef</h1>
+            <span class="px-2 py-0.5 text-xs font-semibold bg-brand-50 text-brand-700 rounded-full border border-brand-200/60">AI & Custom Prototype</span>
+          </div>
+          <p class="text-xs text-slate-500 hidden sm:block">สร้างรายการอ้างอิงอัตโนมัติจาก PDF, Word (DOCX) และเว็บไซต์ ตามตัวต้นแบบของคุณ</p>
+        </div>
+      </div>
+
+      <!-- Quick Action / API Key -->
+      <div class="flex items-center space-x-3">
+        <button id="btn-api-key" class="inline-flex items-center space-x-2 px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 transition shadow-sm">
+          <i data-lucide="key" class="w-4 h-4 text-amber-500"></i>
+          <span>ตั้งค่า Gemini API</span>
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-slate-300"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    
+    <!-- Top Step 1: Prototype Citation Setting -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 transition-all hover:shadow-md">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="flex items-center justify-center w-7 h-7 rounded-lg bg-brand-100 text-brand-700 font-bold text-sm">1</span>
+            <h2 class="text-lg font-bold font-display text-slate-800">กำหนด "ตัวต้นแบบอ้างอิง" (Reference Prototype)</h2>
+          </div>
+          <p class="text-sm text-slate-500 mt-1">เลือกรูปแบบมาตรฐาน หรือวางตัวอย่างอ้างอิงจากคู่มือมหาวิทยาลัย/วารสารของคุณเพื่อให้ระบบเรียนรู้รูปแบบ</p>
+        </div>
+
+        <!-- Mode Selector -->
+        <div class="inline-flex p-1 bg-slate-100 rounded-xl text-sm font-medium">
+          <button id="mode-example-btn" class="px-4 py-2 rounded-lg bg-white shadow-sm text-slate-800 font-semibold transition flex items-center space-x-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-brand-600"></i>
+            <span>วางตัวอย่างอ้างอิงจริง (AI เลียนแบบ)</span>
+          </button>
+          <button id="mode-template-btn" class="px-4 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center space-x-2">
+            <i data-lucide="code-2" class="w-4 h-4 text-slate-500"></i>
+            <span>ระบุโครงสร้าง Template</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pt-5 space-y-4">
+        <!-- Preset Dropdown -->
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="text-sm font-medium text-slate-700 flex items-center space-x-1.5">
+            <i data-lucide="bookmark" class="w-4 h-4 text-slate-400"></i>
+            <span>เลือกจากพรีเซ็ตยอดนิยม:</span>
+          </label>
+          <div class="flex-1 max-w-md">
+            <select id="preset-selector" class="w-full text-sm rounded-lg border-slate-300 border bg-white px-3 py-2 text-slate-700 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+          <span id="preset-desc" class="text-xs text-slate-500 italic flex-1"></span>
+        </div>
+
+        <!-- Mode 1: Example Prototype Input -->
+        <div id="example-mode-container" class="space-y-2">
+          <label class="block text-sm font-medium text-slate-700">
+            ข้อความตัวอย่างอ้างอิงต้นแบบ (วาง 1-2 ตัวอย่าง เช่น จากคู่มือทำเล่มวิทยานิพนธ์ หรือวารสาร):
+          </label>
+          <textarea id="prototype-example-input" rows="3" class="w-full text-sm font-mono rounded-xl border border-slate-300 p-3.5 focus:ring-2 focus:ring-brand-500 focus:outline-none placeholder-slate-400 bg-slate-50/50" placeholder="ตัวอย่าง: กิตติพงษ์ สัจจาวัฒนา. (2565). การพัฒนาการวิจัยและนวัตกรรมสู่เศรษฐกิจสร้างสรรค์. วารสารวิจัย มข., 20(3), 45-58."></textarea>
+          <p class="text-xs text-slate-500 flex items-center space-x-1">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-brand-500"></i>
+            <span>AI จะสังเกตการใส่ชื่อผู้แต่ง, ปี พ.ศ./ค.ศ., ตัวเอียง, เครื่องหมายวรรคตอน (วงเล็บ, จุด, จุลภาค) และเลียนแบบให้ตรง 100%</span>
+          </p>
+        </div>
+
+        <!-- Mode 2: Formula Template Builder Input (Hidden by default) -->
+        <div id="template-mode-container" class="space-y-3 hidden">
+          <div class="flex items-center justify-between">
+            <label class="block text-sm font-medium text-slate-700">
+              กำหนดรูปแบบด้วยแท็ก Template:
+            </label>
+            <span class="text-xs text-slate-500">คลิกแท็กด้านล่างเพื่อแทรกลงในช่อง</span>
+          </div>
+          <input type="text" id="prototype-template-input" class="w-full text-sm font-mono rounded-xl border border-slate-300 p-3.5 focus:ring-2 focus:ring-brand-500 focus:outline-none bg-slate-50/50" value="{author}. ({year}). {title}. *{source}*, *{volume}*({issue}), {pages}. {doi_or_url}">
+          
+          <!-- Clickable Tags -->
+          <div class="flex flex-wrap gap-2 pt-1 text-xs">
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{author}">{author} ผู้แต่ง</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{year}">{year} ปี</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{title}">{title} ชื่อเรื่อง</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="*{source}*">*{source}* แหล่งที่มา (เอียง)</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{volume}">{volume} ปีที่/เล่ม</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{issue}">{issue} ฉบับที่</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{pages}">{pages} หน้า</button>
+            <button type="button" class="tag-insert px-2.5 py-1 bg-slate-100 hover:bg-brand-50 hover:text-brand-700 rounded-md border border-slate-200 text-slate-700 font-mono transition" data-tag="{doi_or_url}">{doi_or_url} ลิงก์/DOI</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Step 2: Input Sources (Files or URLs) -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 transition-all hover:shadow-md">
+      <div class="flex items-center justify-between pb-5 border-b border-slate-100">
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="flex items-center justify-center w-7 h-7 rounded-lg bg-brand-100 text-brand-700 font-bold text-sm">2</span>
+            <h2 class="text-lg font-bold font-display text-slate-800">เลือกแหล่งข้อมูล (เอกสารหรือเว็บไซต์)</h2>
+          </div>
+          <p class="text-sm text-slate-500 mt-1">อัปโหลดไฟล์ PDF / Word (DOCX) พร้อมกันได้หลายไฟล์ หรือใส่ URL เว็บไซต์เพื่อดึงข้อมูล</p>
+        </div>
+      </div>
+
+      <!-- Source Tabs -->
+      <div class="pt-5 space-y-6">
+        <div class="flex space-x-4 border-b border-slate-200">
+          <button id="tab-file-btn" class="pb-3 px-2 border-b-2 border-brand-600 font-semibold text-brand-600 text-sm flex items-center space-x-2 transition">
+            <i data-lucide="file-up" class="w-4 h-4"></i>
+            <span>อัปโหลดไฟล์ (PDF / DOCX)</span>
+          </button>
+          <button id="tab-url-btn" class="pb-3 px-2 border-b-2 border-transparent font-medium text-slate-500 hover:text-slate-800 text-sm flex items-center space-x-2 transition">
+            <i data-lucide="globe" class="w-4 h-4"></i>
+            <span>ลิงก์เว็บไซต์ (Web URL)</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: File Upload Zone -->
+        <div id="tab-file-content" class="space-y-4">
+          <div id="drop-zone" class="border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-2xl p-8 text-center bg-slate-50/60 hover:bg-brand-50/20 transition cursor-pointer group">
+            <input type="file" id="file-input" multiple accept=".pdf,.docx,.doc" class="hidden">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-brand-100 group-hover:scale-110 flex items-center justify-center text-brand-600 transition shadow-sm">
+              <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-base font-semibold text-slate-800 mb-1">ลากไฟล์ PDF หรือ DOCX มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</h3>
+            <p class="text-xs text-slate-500 max-w-sm mx-auto">รองรับไฟล์บทความวิจัย, เล่มรายงาน, วิทยานิพนธ์ (.pdf, .docx) ครั้งละหลายไฟล์</p>
+          </div>
+
+          <!-- Staged Files List -->
+          <div id="staged-files-container" class="hidden space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-semibold text-slate-700 flex items-center space-x-2">
+                <i data-lucide="files" class="w-4 h-4 text-slate-500"></i>
+                <span>ไฟล์ที่เลือก (<span id="staged-count">0</span> ไฟล์)</span>
+              </h4>
+              <button id="btn-clear-staged" class="text-xs text-rose-500 hover:underline">ล้างไฟล์ทั้งหมด</button>
+            </div>
+            <div id="staged-files-list" class="max-h-60 overflow-y-auto space-y-2 pr-1"></div>
+            
+            <button id="btn-process-files" class="w-full py-3.5 px-6 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-500/20 transition flex items-center justify-center space-x-2">
+              <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+              <span>เริ่มสร้างรายการอ้างอิงจากไฟล์ทั้งหมด</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 2: URL Input -->
+        <div id="tab-url-content" class="hidden space-y-4">
+          <div class="space-y-2">
+            <label class="block text-sm font-medium text-slate-700">
+              วาง URL เว็บไซต์ หรือบทความออนไลน์ (สามารถใส่หลายบรรทัดได้):
+            </label>
+            <textarea id="url-input" rows="3" class="w-full text-sm rounded-xl border border-slate-300 p-3.5 focus:ring-2 focus:ring-brand-500 focus:outline-none placeholder-slate-400 bg-slate-50/50" placeholder="https://example.com/research-article&#10;https://journal.org/paper-123"></textarea>
+          </div>
+          <button id="btn-process-urls" class="w-full py-3.5 px-6 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-500/20 transition flex items-center justify-center space-x-2">
+            <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+            <span>เริ่มสร้างรายการอ้างอิงจาก URL</span>
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Processing Progress Bar -->
+    <div id="progress-container" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-3">
+      <div class="flex items-center justify-between text-sm">
+        <div class="flex items-center space-x-2">
+          <div class="animate-spin rounded-full h-4 w-4 border-2 border-brand-600 border-t-transparent"></div>
+          <span id="progress-status-text" class="font-medium text-slate-700">กำลังประมวลผล...</span>
+        </div>
+        <span id="progress-percentage" class="font-mono text-slate-500">0%</span>
+      </div>
+      <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+        <div id="progress-bar-fill" class="bg-brand-600 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- Step 3: Generated Citations Results -->
+    <section id="results-section" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 font-bold text-sm">3</span>
+            <h2 class="text-lg font-bold font-display text-slate-800">รายการอ้างอิงที่สร้างสำเร็จ (<span id="results-count">0</span> รายการ)</h2>
+          </div>
+          <p class="text-sm text-slate-500 mt-1">คัดลอกข้อความ หรือดาวน์โหลดเป็นไฟล์ Word (.docx) พร้อมเยื้องบรรทัด (Hanging Indent) ตามมาตรฐานสากล</p>
+        </div>
+
+        <!-- Export Buttons Group -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-sort-ku" class="px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center space-x-1.5 transition" title="เรียงภาษาไทย (ก-ฮ) ก่อน แล้วตามด้วยภาษาอังกฤษ (A-Z)">
+            <i data-lucide="arrow-down-a-z" class="w-3.5 h-3.5"></i>
+            <span>จัดเรียง ก-ฮ / A-Z</span>
+          </button>
+          <button id="btn-copy-all-rich" class="px-3.5 py-2 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-semibold flex items-center space-x-1.5 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>คัดลอกทั้งหมด (พร้อมตัวหนา/เอียง)</span>
+          </button>
+          <button id="btn-export-docx" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>ส่งออกเป็น Word (.docx)</span>
+          </button>
+          <button id="btn-export-txt" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium flex items-center space-x-1.5 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>TXT</span>
+          </button>
+          <button id="btn-export-bibtex" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium flex items-center space-x-1.5 transition">
+            <i data-lucide="code" class="w-3.5 h-3.5"></i>
+            <span>BibTeX</span>
+          </button>
+          <button id="btn-clear-results" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="ล้างผลลัพธ์ทั้งหมด">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Reference List Cards -->
+      <div id="citations-list" class="space-y-4"></div>
+    </section>
+
+  </main>
+
+  <!-- API Key Modal -->
+  <div id="api-modal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="flex items-center space-x-2">
+          <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+            <i data-lucide="key" class="w-4 h-4"></i>
+          </div>
+          <h3 class="font-bold text-slate-900 font-display">ตั้งค่า Google Gemini API Key</h3>
+        </div>
+        <button id="btn-close-modal" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-sm text-slate-600">
+        <p>การใส่ Gemini API Key จะช่วยให้ระบบสามารถอ่านวิเคราะห์เอกสารที่ซับซ้อน ดึงชื่อผู้แต่ง ปี หัวเรื่อง และปรับแต่งฟอร์แมตอ้างอิงตามตัวต้นแบบได้อย่างแม่นยำที่สุด</p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Gemini API Key:</label>
+          <input type="password" id="input-api-key" class="w-full text-sm font-mono rounded-lg border border-slate-300 p-2.5 focus:ring-2 focus:ring-brand-500 focus:outline-none" placeholder="AIzaSy...">
+        </div>
+        <p class="text-xs text-slate-500">
+          * ได้รับฟรีจาก <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-brand-600 underline font-medium">Google AI Studio</a> คีย์จะถูกบันทึกไว้ใน Browser ของคุณเท่านั้น
+        </p>
+        <div id="api-test-result" class="text-xs font-medium py-1 hidden"></div>
+      </div>
+
+      <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
+        <button id="btn-test-key" class="px-3.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium transition">
+          ทดสอบการเชื่อมต่อ
+        </button>
+        <button id="btn-save-key" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">
+          บันทึก API Key
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Metadata Modal -->
+  <div id="edit-modal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-xl w-full p-6 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="font-bold text-slate-900 font-display flex items-center space-x-2">
+          <i data-lucide="edit-3" class="w-4 h-4 text-brand-600"></i>
+          <span>แก้ไขข้อมูลบรรณานุกรม (Edit Metadata)</span>
+        </h3>
+        <button id="btn-close-edit-modal" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-brand-700 mb-1 flex items-center space-x-1">
+            <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+            <span>ประเภทของเอกสาร (Document Type) - เลือกเพื่อเปลี่ยนรูปแบบทันที:</span>
+          </label>
+          <select id="edit-item-type" class="w-full text-sm font-medium rounded-lg border border-brand-300 bg-brand-50/40 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none text-slate-800">
+            <option value="journal_article">📑 บทความวารสาร (Journal Article)</option>
+            <option value="book">📚 หนังสือ (Book)</option>
+            <option value="thesis">🎓 วิทยานิพนธ์ (Thesis)</option>
+            <option value="website">🌐 เว็บไซต์ / สื่อออนไลน์ (Website)</option>
+            <option value="conference">🎤 รายงานการประชุม (Conference)</option>
+            <option value="report">🏛️ รายงาน (Report)</option>
+            <option value="newspaper">📰 หนังสือพิมพ์ / นิตยสาร (Newspaper)</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อผู้แต่ง (คั่นด้วยเครื่องหมายจุลภาค , ):</label>
+          <input type="text" id="edit-authors" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อเรื่อง (Title):</label>
+          <input type="text" id="edit-title" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ปีที่พิมพ์ (Year):</label>
+          <input type="text" id="edit-year" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">วารสาร / แหล่งที่มา (Source):</label>
+          <input type="text" id="edit-source" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ปีที่ / เล่มที่ (Volume):</label>
+          <input type="text" id="edit-volume" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">ฉบับที่ (Issue):</label>
+          <input type="text" id="edit-issue" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">เลขหน้า (Pages):</label>
+          <input type="text" id="edit-pages" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">DOI / URL:</label>
+          <input type="text" id="edit-doi-url" class="w-full text-sm rounded-lg border border-slate-300 p-2 focus:ring-2 focus:ring-brand-500 focus:outline-none">
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
+        <button id="btn-save-edit" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">
+          ปรับฟอร์แมตใหม่ทันที
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="bg-white border-t border-slate-200 mt-auto py-6">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
+      AutoRef &copy; 2026 ระบบสร้างและจัดการรายการอ้างอิงอัจฉริยะสำหรับงานวิชาการ
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
